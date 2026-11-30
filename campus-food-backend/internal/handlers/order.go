@@ -230,3 +230,18 @@ func getRequestBody(c *gin.Context) string {
 	c.Request.Body = io.NopCloser(bytes.NewBuffer(body))
 	return string(body)
 }
+
+// 管理员查看用户订单
+func (h *OrderHandler) GetOrdersByUserID(c *gin.Context) {
+	userID, err := strconv.Atoi(c.Param("uid"))
+	if err != nil {
+		utils.Error(c, "用户ID格式错误")
+		return
+	}
+	list, err := h.orderService.GetOrdersByUserID(userID)
+	if err != nil {
+		utils.InternalError(c, "获取用户订单失败")
+		return
+	}
+	utils.Success(c, list)
+}

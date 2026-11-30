@@ -252,6 +252,9 @@ onMounted(() => {
             <div><strong>联系方式：</strong>{{ counterPart(order).phone }}</div>
             <div><strong>送达地址：</strong>{{ counterPart(order).addr }}</div>
             <div><strong>小费：</strong>¥{{ counterPart(order).tip.toFixed(2) }}</div>
+            <div v-if="order.status === 'accepted' && order.runner_card">
+              <strong>接单人校园卡：</strong>{{ order.runner_card }}
+            </div>
           </div>
             <!-- 接单按钮 -->
             <button 

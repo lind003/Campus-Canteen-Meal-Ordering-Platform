@@ -1,30 +1,31 @@
-<!-- views/Home.vue -->
 <template>
   <div>
-   <div class="header-actions">
-      <h4>校园代买平台</h4>
-      <button 
-        v-if="auth.isAuthenticated"
-        class="btn btn-primary"
-        @click="showCreateOrder = true"
-      >
-        发布代买需求
-      </button>
-    </div>
+    <!-- 普通用户才看得到 -->
+    <template v-if="auth.user?.role !== 'admin'">
+      <!--<div class="header-actions">
+      </div>-->
 
-    <!-- 订单列表 -->
-    <OrderList 
-      :filter="currentFilter"
-      @create-order="showCreateOrder = true"
-      @complain="handleComplaint"
-    />
-    
-    <!-- 创建订单模态框 -->
-    <CreateOrderModal 
-      v-model="showCreateOrder" 
-      @order-created="handleOrderCreated"
-    />
-    <ComplaintModal v-model="showComplaint" :order-id="selectedOrderId" />
+      <!-- 订单列表 -->
+      <OrderList
+        :filter="currentFilter"
+        @create-order="showCreateOrder = true"
+        @complain="handleComplaint"
+      />
+
+      <!-- 创建订单模态框 -->
+      <CreateOrderModal
+        v-model="showCreateOrder"
+        @order-created="handleOrderCreated"
+      />
+      <ComplaintModal v-model="showComplaint" :order-id="selectedOrderId" />
+    </template>
+
+    <!-- 管理员 -->
+    <template v-else>
+      <div class="p-4 text-muted">
+        管理员您好，请使用顶部导航“管理中心”查看所有用户。
+      </div>
+    </template>
   </div>
 </template>
 
@@ -36,9 +37,12 @@ import CreateOrderModal from '../components/CreateOrder.vue'
 import ComplaintModal from '../components/Complaint.vue'
 
 const auth = useAuthStore()
+
+/* 以下变量仅对普通用户生效 */
 const showCreateOrder = ref(false)
 const showComplaint = ref(false)
 const selectedOrderId = ref(null)
+const currentFilter = 'all'
 
 const handleComplaint = (orderId) => {
   selectedOrderId.value = orderId
@@ -61,7 +65,6 @@ const handleOrderCreated = () => {
   border-radius: 8px;
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
-
 .header-actions h4 {
   margin: 0;
   color: #333;

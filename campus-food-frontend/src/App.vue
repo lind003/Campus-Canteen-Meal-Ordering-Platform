@@ -87,13 +87,20 @@ onMounted(() => {
               </a>
               <ul class="dropdown-menu">
                 <li><button class="dropdown-item" @click="handleClick">个人信息</button></li>
+                <!-- 管理员专属 -->
+                <li v-if="auth.user?.role === 'admin'">
+                  <button class="dropdown-item" @click="$router.push('/admin')">管理中心</button>
+                </li>
                 <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="#" @click="logout">退出登录</a></li>
               </ul>
             </div>
             
-            <button class="btn btn-outline-light btn-sm me-2" @click="showCreateOrder = true">
-              发布需求
+            <button
+              v-if="auth.user?.role !== 'admin'"
+              class="btn btn-outline-light btn-sm me-2"
+                @click="showCreateOrder = true">
+                      发布需求
             </button>
           </template>
           <template v-else>

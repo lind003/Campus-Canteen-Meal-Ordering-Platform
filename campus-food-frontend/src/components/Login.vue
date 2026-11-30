@@ -26,7 +26,10 @@
 import { ref, watch } from 'vue'
 import { authAPI } from '../utils/api'
 import { useAuthStore } from '../stores/auth'
+import { useRouter } from 'vue-router'
 
+
+const router = useRouter()
 const emit = defineEmits(['update:modelValue', 'loginSuccess'])
 const props = defineProps(['modelValue'])
 const auth = useAuthStore()
@@ -69,6 +72,12 @@ const handleLogin = async () => {
         close()
         form.value = { phone: '', password: '' }
         alert('登录成功！')
+        // 管理员直接进后台
+        if (processedUserData.role === 'admin') {
+        router.replace('/admin')
+        } else {
+        router.replace('/') // 普通用户回首页
+        }
       } else {
         alert('登录响应数据不完整')
       }

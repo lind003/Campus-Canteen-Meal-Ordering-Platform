@@ -144,3 +144,29 @@ func (s *AuthService) UpdatePassword(userID int, req models.UpdatePasswordReques
 	_, err := s.db.Exec(`UPDATE user SET pwd=? WHERE user_id=?`, string(newHash), userID)
 	return err
 }
+
+// GetAllUsers 管理员用：返回全部用户
+func (s *AuthService) GetAllUsers() ([]models.User, error) {
+	rows, err := s.db.Query(`
+        SELECT user_id, name, phone, college, grade, role, status, card_no
+        FROM user
+        ORDER BY user_id DESC
+    `)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []models.User
+	for rows.Next() {
+		var u models.User
+		var cardNo sql.NullString
+		_ = rows.Scan(&u.UserID, &u.Name, &u.Phone, &u.College, &u.Grade,
+			&u.Role, &u.Status, &cardNo)
+		if cardNo.Valid {
+			u.CardNo = cardNo.String
+		}
+		list = append(list, u)
+	}
+	return list, nil
+}

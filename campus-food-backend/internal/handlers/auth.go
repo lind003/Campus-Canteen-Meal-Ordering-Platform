@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"bytes"
 	"campus-food-backend/internal/models"
 	"campus-food-backend/internal/services"
 	"campus-food-backend/internal/utils"
+	"io"
+	"log"
 
 	"github.com/gin-gonic/gin"
 )
@@ -19,14 +22,20 @@ func NewAuthHandler(authService *services.AuthService) *AuthHandler {
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
+	body, _ := io.ReadAll(c.Request.Body)
+	log.Printf("原始请求体: %s", string(body))
+	c.Request.Body = io.NopCloser(bytes.NewBuffer(body))
+
 	var req models.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		log.Printf(" JSON 绑定失败: %v", err)
 		utils.Error(c, "参数错误: "+err.Error())
 		return
 	}
-
+	log.Printf("【Login】绑定成功，准备调用 service，phone=%s", req.Phone)
 	user, token, err := h.authService.Login(req)
 	if err != nil {
+		log.Printf("【Login】service 返回错误: %v", err)
 		utils.Error(c, err.Error())
 		return
 	}
@@ -108,4 +117,14 @@ func (h *AuthHandler) UpdatePassword(c *gin.Context) {
 		return
 	}
 	utils.SuccessWithMessage(c, "密码已修改，请重新登录", nil)
+}
+
+// 获取全部用户
+func (h *AuthHandler) GetAllUsers(c *gin.Context) {
+	users, err := h.authService.GetAllUsers()
+	if err != nil {
+		utils.InternalError(c, "获取用户列表失败")
+		return
+	}
+	utils.Success(c, users)
 }

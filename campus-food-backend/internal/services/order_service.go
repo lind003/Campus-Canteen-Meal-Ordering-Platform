@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -43,10 +44,10 @@ func (s *OrderService) CreateOrder(demanderID int, req models.CreateOrderRequest
 
 		err := tx.QueryRow("SELECT price FROM dish WHERE dish_id = ?", item.DishID).Scan(&dishPrice)
 		if err != nil {
-			fmt.Printf("❌ 查询菜品价格错误: dish_id=%d, error=%v\n", item.DishID, err)
+			fmt.Printf("查询菜品价格错误: dish_id=%d, error=%v\n", item.DishID, err)
 			return nil, fmt.Errorf("菜品不存在: %w", err)
 		}
-		fmt.Printf("✅ 菜品价格: dish_id=%d, price=%.2f\n", item.DishID, dishPrice)
+		fmt.Printf(" 菜品价格: dish_id=%d, price=%.2f\n", item.DishID, dishPrice)
 		totalAmount += dishPrice * float64(item.Qty)
 	}
 	totalAmount += req.Tip
@@ -73,7 +74,7 @@ func (s *OrderService) CreateOrder(demanderID int, req models.CreateOrderRequest
 		}
 
 		if parseErr != nil {
-			fmt.Printf("❌ 时间解析失败: %s, 错误: %v\n", req.FetchTime, parseErr)
+			fmt.Printf(" 时间解析失败: %s, 错误: %v\n", req.FetchTime, parseErr)
 			return nil, fmt.Errorf("时间格式错误: %s", req.FetchTime)
 		}
 	} else {
@@ -81,7 +82,7 @@ func (s *OrderService) CreateOrder(demanderID int, req models.CreateOrderRequest
 		fetchTime = time.Now().Add(time.Hour)
 	}
 
-	fmt.Printf("✅ 解析后的取餐时间: %v\n", fetchTime)
+	fmt.Printf(" 解析后的取餐时间: %v\n", fetchTime)
 
 	// 3. 创建订单
 	fmt.Printf("执行订单插入SQL...\n")
@@ -95,19 +96,19 @@ func (s *OrderService) CreateOrder(demanderID int, req models.CreateOrderRequest
 	)
 
 	if err != nil {
-		fmt.Printf("❌ 创建订单错误: %v\n", err)
+		fmt.Printf(" 创建订单错误: %v\n", err)
 		return nil, err
 	}
 
 	orderID, _ := result.LastInsertId()
-	fmt.Printf("✅ 创建的订单ID: %d\n", orderID)
+	fmt.Printf(" 创建的订单ID: %d\n", orderID)
 
 	// 创建订单明细
 	for i, item := range req.OrderDetails {
 		var dishPrice float64
 		err := tx.QueryRow("SELECT price FROM dish WHERE dish_id = ?", item.DishID).Scan(&dishPrice)
 		if err != nil {
-			fmt.Printf("❌ 查询菜品价格错误: %v\n", err)
+			fmt.Printf(" 查询菜品价格错误: %v\n", err)
 			return nil, err
 		}
 
@@ -122,7 +123,7 @@ func (s *OrderService) CreateOrder(demanderID int, req models.CreateOrderRequest
 		_, err = tx.Exec(sql, orderID, item.DishID, item.Qty, dishPrice)
 
 		if err != nil {
-			fmt.Printf("❌ 创建订单明细错误: %v\n", err)
+			fmt.Printf(" 创建订单明细错误: %v\n", err)
 			fmt.Printf("完整错误信息: %+v\n", err)
 
 			// 检查错误详细信息
@@ -138,16 +139,16 @@ func (s *OrderService) CreateOrder(demanderID int, req models.CreateOrderRequest
 			}
 			return nil, err
 		}
-		fmt.Printf("✅ 订单明细插入成功\n")
+		fmt.Printf(" 订单明细插入成功\n")
 	}
 
 	// 提交事务
 	if err := tx.Commit(); err != nil {
-		fmt.Printf("❌ 提交事务错误: %v\n", err)
+		fmt.Printf(" 提交事务错误: %v\n", err)
 		return nil, err
 	}
 
-	fmt.Printf("✅ 事务提交成功\n")
+	fmt.Printf(" 事务提交成功\n")
 
 	// 返回创建的订单
 	var order models.Order
@@ -168,7 +169,7 @@ func (s *OrderService) CreateOrder(demanderID int, req models.CreateOrderRequest
 	)
 
 	if err != nil {
-		fmt.Printf("❌ 查询订单错误: %v\n", err)
+		fmt.Printf(" 查询订单错误: %v\n", err)
 		return nil, err
 	}
 
@@ -186,7 +187,7 @@ func (s *OrderService) CreateOrder(demanderID int, req models.CreateOrderRequest
 		order.TotalAmount = *totalAmountDB
 	}
 
-	fmt.Printf("✅ 订单创建成功: order_id=%d, status=%s, total_amount=%.2f\n",
+	fmt.Printf(" 订单创建成功: order_id=%d, status=%s, total_amount=%.2f\n",
 		order.OrderID, order.Status, order.TotalAmount)
 	fmt.Printf("=== CreateOrder 结束 ===\n")
 	return &order, nil
@@ -217,29 +218,83 @@ func (s *OrderService) TakeOrder(orderID, runnerID int) error {
 func (s *OrderService) GetOrders(userID int, status string) ([]models.Order, error) {
 	log.Println("=== GetOrders 开始 ===")
 
-	query := `
-        SELECT
-    	o.order_id, o.demander_id, o.runner_id, o.canteen_id, o.merchant_id,
-    	o.status, o.order_time, o.fetch_time, o.finish_time, o.tip, o.total_amount,
-    	o.delivery_address, o.contact_phone,
+	// 当前用户角色
+	role, _ := s.getUserRole(userID)
 
-    	u.name  AS demander_name,
-    	u.phone AS demander_phone,
-		u.card_no AS demander_card,
-    	r.name  AS runner_name,
-    	r.phone AS runner_phone,
-    	r.card_no AS runner_card,
-
-    	c.canteen_name, m.merchant_name
-		FROM orders o
-		LEFT JOIN user u ON o.demander_id = u.user_id
-		LEFT JOIN user r ON o.runner_id   = r.user_id      -- 新增
-		LEFT JOIN canteen c ON o.canteen_id   = c.canteen_id
-		LEFT JOIN merchant m ON o.merchant_id = m.merchant_id
-		WHERE 1=1
-    `
-
+	// 三段 SQL
+	var query string
 	var args []interface{}
+
+	switch role {
+	case "admin":
+		// 管理员：全表
+		query = `
+			SELECT
+				o.order_id, o.demander_id, o.runner_id, o.canteen_id, o.merchant_id,
+				o.status, o.order_time, o.fetch_time, o.finish_time, o.tip, o.total_amount,
+				o.delivery_address, o.contact_phone,
+				u.name  AS demander_name,
+				u.phone AS demander_phone,
+				u.card_no AS demander_card,
+				r.name  AS runner_name,
+				r.phone AS runner_phone,
+				r.card_no AS runner_card,
+				c.canteen_name, m.merchant_name
+			FROM orders o
+			LEFT JOIN user u ON o.demander_id = u.user_id
+			LEFT JOIN user r ON o.runner_id   = r.user_id
+			LEFT JOIN canteen c ON o.canteen_id   = c.canteen_id
+			LEFT JOIN merchant m ON o.merchant_id = m.merchant_id
+			WHERE 1=1
+		`
+		args = []interface{}{}
+
+	case "runner":
+		// 跑腿员未完成和已接
+		query = `
+			SELECT
+				o.order_id, o.demander_id, o.runner_id, o.canteen_id, o.merchant_id,
+				o.status, o.order_time, o.fetch_time, o.finish_time, o.tip, o.total_amount,
+				o.delivery_address, o.contact_phone,
+				u.name  AS demander_name,
+				u.phone AS demander_phone,
+				u.card_no AS demander_card,
+				r.name  AS runner_name,
+				r.phone AS runner_phone,
+				r.card_no AS runner_card,
+				c.canteen_name, m.merchant_name
+			FROM orders o
+			LEFT JOIN user u ON o.demander_id = u.user_id
+			LEFT JOIN user r ON o.runner_id   = r.user_id
+			LEFT JOIN canteen c ON o.canteen_id   = c.canteen_id
+			LEFT JOIN merchant m ON o.merchant_id = m.merchant_id
+			WHERE o.status IN ('pending','accepted')
+		`
+		args = []interface{}{}
+
+	default:
+		// 普通用户：只看自己下的单
+		query = `
+			SELECT
+				o.order_id, o.demander_id, o.runner_id, o.canteen_id, o.merchant_id,
+				o.status, o.order_time, o.fetch_time, o.finish_time, o.tip, o.total_amount,
+				o.delivery_address, o.contact_phone,
+				u.name  AS demander_name,
+				u.phone AS demander_phone,
+				u.card_no AS demander_card,
+				r.name  AS runner_name,
+				r.phone AS runner_phone,
+				r.card_no AS runner_card,
+				c.canteen_name, m.merchant_name
+			FROM orders o
+			LEFT JOIN user u ON o.demander_id = u.user_id
+			LEFT JOIN user r ON o.runner_id   = r.user_id
+			LEFT JOIN canteen c ON o.canteen_id   = c.canteen_id
+			LEFT JOIN merchant m ON o.merchant_id = m.merchant_id
+			WHERE o.demander_id = ?
+		`
+		args = []interface{}{userID}
+	}
 
 	if status != "all" && status != "" {
 		query += " AND o.status = ?"
@@ -247,12 +302,13 @@ func (s *OrderService) GetOrders(userID int, status string) ([]models.Order, err
 	}
 
 	query += " ORDER BY o.order_time DESC"
-
+	log.Printf("最终SQL: %s", query)
+	log.Printf("最终参数: %+v", args)
 	log.Printf("执行查询: %s\n", query)
 
 	rows, err := s.db.Query(query, args...)
 	if err != nil {
-		log.Printf("❌ 查询错误: %v\n", err)
+		log.Printf(" 查询错误: %v\n", err)
 		return nil, fmt.Errorf("数据库查询失败: %v", err)
 	}
 	defer rows.Close()
@@ -274,7 +330,7 @@ func (s *OrderService) GetOrders(userID int, status string) ([]models.Order, err
 			&canteenName, &merchantName,
 		)
 		if err != nil {
-			log.Printf("❌ 数据扫描错误: %v\n", err)
+			log.Printf(" 数据扫描错误: %v\n", err)
 			return nil, fmt.Errorf("数据扫描失败: %v", err)
 		}
 
@@ -324,17 +380,26 @@ func (s *OrderService) GetOrders(userID int, status string) ([]models.Order, err
 		if runnerCard != nil {
 			order.RunnerCard = *runnerCard
 		}
+
+		if role == "runner" && order.Status == "accepted" && runnerID != nil {
+			var rc sql.NullString
+			_ = s.db.QueryRow("SELECT card_no FROM user WHERE user_id = ?", *runnerID).Scan(&rc)
+			if rc.Valid {
+				order.RunnerCard = rc.String
+			}
+		}
+
 		orders = append(orders, order)
-		log.Printf("✅ 扫描成功: order_id=%d, status=%s, amount=%.2f\n",
+		log.Printf(" 扫描成功: order_id=%d, status=%s, amount=%.2f\n",
 			order.OrderID, order.Status, order.TotalAmount)
 	}
 
 	if err = rows.Err(); err != nil {
-		log.Printf("❌ 行遍历错误: %v\n", err)
+		log.Printf(" 行遍历错误: %v\n", err)
 		return nil, fmt.Errorf("行遍历失败: %v", err)
 	}
 
-	log.Printf("✅ 成功获取 %d 个订单\n", len(orders))
+	log.Printf(" 成功获取 %d 个订单\n", len(orders))
 	return orders, nil
 }
 
@@ -580,25 +645,13 @@ func (s *OrderService) UpdateOrderStatus(userID int, req models.UpdateOrderStatu
 
 // 获取用户角色
 func (s *OrderService) getUserRole(userID int) (string, error) {
-	var roleID int
-	err := s.db.QueryRow("SELECT role_id FROM user WHERE user_id = ?", userID).Scan(&roleID)
+	var role string
+	err := s.db.QueryRow("SELECT role FROM user WHERE user_id = ?", userID).Scan(&role)
 	if err != nil {
 		return "", err
 	}
 
-	// 根据role_id返回角色名称
-	switch roleID {
-	case 1:
-		return "admin", nil
-	case 2:
-		return "demander", nil
-	case 3:
-		return "runner", nil
-	case 4:
-		return "merchant", nil
-	default:
-		return "user", nil
-	}
+	return strings.ToLower(role), nil
 }
 
 // 检查用户权限
@@ -1020,4 +1073,63 @@ func (s *OrderService) GetOrderStats(userID int) (map[string]interface{}, error)
 	}
 
 	return stats, nil
+}
+
+// GetOrdersByUserID 管理员用：查任意用户的全部订单（按时间倒序）
+func (s *OrderService) GetOrdersByUserID(userID int) ([]models.Order, error) {
+	sql := `
+        SELECT
+            o.order_id, o.demander_id, o.runner_id, o.canteen_id, o.merchant_id,
+            o.status, o.order_time, o.fetch_time, o.finish_time, o.tip, o.total_amount,
+            o.delivery_address, o.contact_phone,
+            u.name  AS demander_name,
+            c.canteen_name, m.merchant_name
+        FROM orders o
+        LEFT JOIN user u ON o.demander_id = u.user_id
+        LEFT JOIN canteen c ON o.canteen_id   = c.canteen_id
+        LEFT JOIN merchant m ON o.merchant_id = m.merchant_id
+        WHERE o.demander_id = ?
+        ORDER BY o.order_time DESC`
+	rows, err := s.db.Query(sql, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []models.Order
+	for rows.Next() {
+		var ord models.Order
+		var fetchTime, finishTime *time.Time
+		var tip, totalAmount *float64
+		var demanderName, canteenName, merchantName *string
+		_ = rows.Scan(
+			&ord.OrderID, &ord.DemanderID, &ord.RunnerID, &ord.CanteenID, &ord.MerchantID,
+			&ord.Status, &ord.OrderTime, &fetchTime, &finishTime, &tip, &totalAmount,
+			&ord.DeliveryAddress, &ord.ContactPhone,
+			&demanderName, &canteenName, &merchantName,
+		)
+		if fetchTime != nil {
+			ord.FetchTime = *fetchTime
+		}
+		if finishTime != nil {
+			ord.FinishTime = finishTime
+		}
+		if tip != nil {
+			ord.Tip = *tip
+		}
+		if totalAmount != nil {
+			ord.TotalAmount = *totalAmount
+		}
+		if demanderName != nil {
+			ord.DemanderName = *demanderName
+		}
+		if canteenName != nil {
+			ord.CanteenName = *canteenName
+		}
+		if merchantName != nil {
+			ord.MerchantName = *merchantName
+		}
+		list = append(list, ord)
+	}
+	return list, nil
 }

@@ -115,6 +115,7 @@ func main() {
 			pri.PUT("/profile", authHandler.UpdateProfile)
 			pri.PUT("/password", authHandler.UpdatePassword)
 			pri.POST("logout", authHandler.Logout)
+			pri.GET("/users", authHandler.GetAllUsers)
 		}
 		// 订单路由
 		orders := api.Group("/orders")
@@ -141,6 +142,9 @@ func main() {
 			// 状态管理
 			orders.PUT("/status", orderHandler.UpdateOrderStatus)                       // 通用状态更新
 			orders.GET("/:id/available-status", orderHandler.GetAvailableStatusOptions) // 获取可操作状态
+
+			//管理员用
+			orders.GET("/user/:uid", middleware.AdminMiddleware(), orderHandler.GetOrdersByUserID)
 		}
 
 		// 投诉路由
